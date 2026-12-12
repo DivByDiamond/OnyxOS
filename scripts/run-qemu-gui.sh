@@ -2,15 +2,24 @@
 # run-qemu-gui.sh — launch OnyxOS in QEMU with a real GUI window.
 #
 # This is the primary script for run+test: same build/boot logic as
-# run-qemu.sh, but instead of -nographic it opens a separate QEMU GUI
-# window (GTK display) and streams the serial/UART boot log to this
-# terminal (and to .build/serial.log) without blocking on it.
+# run-qemu.sh, but instead of -nographic it opens a QEMU GUI window
+# (GTK display). The UART serial log goes to .build/serial.log by
+# default, so the QEMU window is the single interactive console —
+# set QEMU_SERIAL=stdio to also stream it to this terminal (then you
+# get two surfaces showing the same console, which looks like
+# duplicated output).
 #
 # `-device ramfb` attaches QEMU's fw_cfg-based framebuffer so the
 # kernel's ramfb driver (drivers/video/ramfb.rs) has something real to
 # paint into — without it, fb::init falls back to invisible pmm RAM
 # and the GTK window only shows the QEMU monitor console, not the
 # kernel's actual video output.
+#
+# `-device virtio-keyboard-device` / `-device virtio-tablet-device`
+# feed the kernel's virtio-input driver (drivers/virtio_input): without
+# them the `virt` machine has no keyboard the guest can see, and typing
+# into the QEMU window goes nowhere. Type in the QEMU window, not in
+# this terminal (UART input still works when QEMU_SERIAL=stdio).
 #
 # Two modes (selected via $1 or first positional arg), same as run-qemu.sh:
 #
@@ -22,6 +31,9 @@
 # Override defaults via env vars:
 #   QEMU_MEM=256M          — RAM size
 #   QEMU_DISPLAY=gtk       — QEMU display backend (gtk|sdl|none)
+#   QEMU_SERIAL=file       — serial destination: file (default, log in
+#                            .build/serial.log) or stdio (also stream to
+#                            this terminal; input then works here too)
 #   QEMU_EXTRA="..."       — extra qemu args (e.g. -s -S for gdb)
 set -euo pipefail
 
@@ -41,14 +53,34 @@ fi
 
 QEMU_MEM="${QEMU_MEM:-256M}"
 QEMU_DISPLAY="${QEMU_DISPLAY:-gtk}"
+QEMU_SERIAL="${QEMU_SERIAL:-file}"
 SERIAL_LOG="$BUILD_DIR/serial.log"
 : > "$SERIAL_LOG"
 
+# Input devices for the QEMU window: virtio-input keyboard + tablet
+# (mouse). The kernel picks one primary virtio-input device
+# (drivers/virtio_input); the tablet doubles as pointer for the GUI.
+INPUT_DEVICES=(-device virtio-keyboard-device -device virtio-tablet-device)
+
 run_qemu() {
-    qemu-system-riscv64 "$@" -serial stdio -display "$QEMU_DISPLAY" 2>&1 | tee "$SERIAL_LOG" &
+    case "$QEMU_SERIAL" in
+        stdio)
+            qemu-system-riscv64 "$@" "${INPUT_DEVICES[@]}" -serial stdio -display "$QEMU_DISPLAY" 2>&1 | tee "$SERIAL_LOG" &
+            ;;
+        file|log)
+            qemu-system-riscv64 "$@" "${INPUT_DEVICES[@]}" -serial "file:$SERIAL_LOG" -display "$QEMU_DISPLAY" &
+            ;;
+        *)
+            echo "[-] QEMU_SERIAL must be 'file' or 'stdio' (got '$QEMU_SERIAL')" >&2
+            exit 1
+            ;;
+    esac
     QEMU_PID=$!
     echo "[*] QEMU running (pid=$QEMU_PID) — GUI window should appear now."
-    echo "    Serial log: $SERIAL_LOG (tail -f it to watch boot output here)"
+    echo "    Type in the QEMU window (virtio-keyboard); UART serial log: $SERIAL_LOG"
+    if [ "$QEMU_SERIAL" = "stdio" ]; then
+        echo "    Serial is also mirrored to this terminal — input works in both places."
+    fi
     echo "    Press Ctrl+C here to stop, or close the QEMU window."
     wait "$QEMU_PID"
 }
@@ -112,6 +144,7 @@ case "$MODE" in
         echo "Env vars:"
         echo "  QEMU_MEM=256M       — RAM size"
         echo "  QEMU_DISPLAY=gtk    — QEMU display backend (gtk|sdl|none)"
+        echo "  QEMU_SERIAL=file    — serial: file (.build/serial.log, default) or stdio"
         echo "  QEMU_EXTRA=\"...\"   — extra qemu args"
         exit 1
         ;;

@@ -88,9 +88,24 @@ $ bash scripts/bootstrap.sh
 $ # 3. Build every component and assemble the boot disk image
 $ bash scripts/build-all.sh
 
-$ # 4. Boot it in QEMU
-$ bash scripts/run-qemu.sh
+$ # 4. Boot it in QEMU — pick one:
+$ bash scripts/run-qemu.sh        # terminal mode (-nographic): console in this terminal
+$ bash scripts/run-qemu-gui.sh    # GUI mode: QEMU window with framebuffer + keyboard
 ```
+
+Terminal mode (`run-qemu.sh`, modes `boot` default / `dev`) draws the console
+straight into the current terminal over UART. Exit QEMU with `Ctrl-A x`
+(`Ctrl-A c` switches to the QEMU monitor — typing there does not reach the
+guest). Fullscreen TUI apps (vim, otop) use the alternate screen and
+cursor-addressed redraws, so they should not flicker in any ANSI terminal;
+if they do, check that your terminal emulator is not forcing a slow redraw.
+
+GUI mode (`run-qemu-gui.sh`) opens one QEMU window: the kernel paints into a
+ramfb framebuffer and receives keyboard/mouse via virtio-input, so **type in
+the QEMU window, not in the launching terminal**. The UART boot log goes to
+`.build/serial.log` (watch it with `tail -f`); set `QEMU_SERIAL=stdio` to
+mirror it to the terminal too — but then the same console appears in two
+places and input is accepted from both, which looks like duplicated echo.
 
 `scripts/bootstrap.sh` reads repository URLs from `Onyx.vent` and checks out
 exact commits from `Onyx.lock.json` into `.vent/repos/`. It needs Python 3 and
