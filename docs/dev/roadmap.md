@@ -110,8 +110,11 @@ Lua собрана без загрузки нативных shared libraries; п
   `build-all.sh`, упаковка `/bin/onyxdesk` + `/etc/desk.conf`
   (`package-desktop.py`), smoke `qemu-desk-smoke.sh` — маркеры
   `DESK_READY`/`APP_STARTED`/`APP_RETURN`/`DESK_EXIT 0` (2026-11-21)
-- [ ] M3: хоткеи, маршрутизация ввода активному окну (ядро P2-A),
-  `SIGSTOP`/`SIGCONT`-переключение
+- [x] M3: хоткеи (`bind=switch:alt-tab`), маршрутизация ввода активному
+  окну через ядро P2-A (`input_focus`/`input_read`, syscall 105/106,
+  stdin-pipe приложению через `F_BIND_STDIO`), `SIGSTOP`/`SIGCONT`-
+  переключение, перерисовка при возврате в лаунчер; smoke-сценарий M3 в
+  `qemu-desk-smoke.sh` (`ceb1310`, 2026-12-12)
 - [ ] M4: перекрывающиеся окна/композиция (ядро P2-B)
 - [ ] SBC-трек: bring-up на плате, DSI-экран и USB-HID вживую
 

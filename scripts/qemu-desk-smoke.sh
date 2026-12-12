@@ -70,3 +70,25 @@ if [ "$illegal" -ne 0 ]; then
     exit 1
 fi
 echo "[+] no illegal instructions"
+
+# ── M3 scenario ─────────────────────────────────────────────────────
+# Second boot with a ramfb + USB tablet and a QMP socket: run
+# `onyxdesk --autostart osnake --once`, click the second launcher row
+# (ochat-gui) via QMP input-send-event so the running app is SIGSTOPped,
+# then --once ends the session after the first APP_RETURN. Asserts
+# INPUT_FOCUS 1, both APP_STARTED, APP_SUSPEND osnake, APP_RETURN and
+# DESK_EXIT 0. The alt-tab chord and key forwarding are covered by the
+# host tests (QEMU headless cannot inject virtio keys).
+echo "[*] M3 scenario: input focus + multi-app SIGSTOP/SIGCONT in QEMU..."
+M3LOG="${LOG%.log}-m3.log"
+: > "$M3LOG"
+python3 -I scripts/qemu-desk-m3-drive.py \
+    --bios .build/onyx-boot.bin \
+    --disk "${DISK:-.build/onyx-boot-disk.img}" \
+    --log "$M3LOG" \
+    --timeout "${SMOKE_TOTAL:-240}" || {
+    echo "[-] M3 scenario FAIL"
+    log_tail "$M3LOG" 40
+    exit 1
+}
+echo "[+] PASS: M3 scenario (input focus, multi-app, SIGSTOP/SIGCONT)"
