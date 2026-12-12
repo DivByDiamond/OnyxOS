@@ -21,7 +21,8 @@
 # Usage: bash scripts/qemu-jstest-smoke.sh [kernel.elf] [--single-only|--dual-only]
 # Env: DISK (default .build/onyx-boot-disk.img), SMOKE_TOTAL (per run, 150 s)
 set -euo pipefail
-cd "$(dirname "$0")/.."
+source "$(dirname "$0")/qemu-lib.sh"
+onyx_cd_root
 
 KERNEL=""
 RUN_ONE=1
@@ -36,18 +37,16 @@ done
 KERNEL="${KERNEL:-../OnyxKernel/target/riscv64gc-unknown-none-elf/release/onyx-kernel}"
 DISK="${DISK:-.build/onyx-boot-disk.img}"
 SMOKE_TOTAL="${SMOKE_TOTAL:-150}"
-for f in "$KERNEL" "$DISK"; do
-    [ -f "$f" ] || { echo "[-] $f not found"; exit 1; }
-done
-command -v qemu-system-riscv64 >/dev/null || { echo "[-] qemu-system-riscv64 not installed"; exit 1; }
+require_files "$KERNEL" "$DISK"
+qemu_require
 
-LOG="$(mktemp /tmp/onyx-jstest-smoke.XXXXXX.log)"
+LOG="$(new_serial_log onyx-jstest-smoke)"
 run() { # $1 = tablet count
     echo "[*] jstest live run with $1 usb-tablet(s)..."
     python3 -I scripts/qemu-jstest-drive.py --kernel "$KERNEL" --disk "$DISK" \
         --log "$LOG" --tablets "$1" --timeout "$SMOKE_TOTAL" || {
         echo "--- last 40 lines of serial log ($LOG) ---"
-        tail -40 "$LOG"
+        log_tail "$LOG"
         exit 1
     }
 }

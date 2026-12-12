@@ -18,7 +18,8 @@
 #   QEMU_EXTRA     — extra qemu args (e.g. "-s -S" for gdb)
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+source "$(dirname "$0")/qemu-lib.sh"
+onyx_cd_root
 
 KERNEL=""
 USB_STORAGE=0
@@ -30,7 +31,7 @@ for arg in "$@"; do
 done
 KERNEL="${KERNEL:-../OnyxKernel/target/riscv64gc-unknown-none-elf/release/onyx-kernel}"
 SMOKE_TIMEOUT="${SMOKE_TIMEOUT:-30}"
-LOG="$(mktemp /tmp/onyx-xhci-smoke.XXXXXX.log)"
+LOG="$(new_serial_log onyx-xhci-smoke)"
 USB_IMG="$(mktemp /tmp/onyx-usb-stick.XXXXXX.img)"
 
 if [ ! -f "$KERNEL" ]; then
@@ -39,10 +40,9 @@ if [ ! -f "$KERNEL" ]; then
     exit 1
 fi
 
-if ! command -v qemu-system-riscv64 >/dev/null 2>&1; then
-    echo "[-] qemu-system-riscv64 not installed"
-    exit 1
-fi
+qemu_require
+BASE=()
+qemu_base_args BASE
 
 EXTRA=()
 if [ "$USB_STORAGE" = 1 ]; then
@@ -55,9 +55,7 @@ set +e
 # shellcheck disable=SC2086
 timeout --signal=KILL "$SMOKE_TIMEOUT" \
     qemu-system-riscv64 \
-        -machine virt \
-        -m 256M \
-        -nographic \
+        "${BASE[@]}" \
         -bios default \
         -kernel "$KERNEL" \
         -device qemu-xhci \
@@ -71,7 +69,7 @@ echo "[*] QEMU finished (timeout exit code is expected)"
 fail() {
     echo "[-] FAIL: $1"
     echo "--- last 40 lines of serial log ---"
-    tail -40 "$LOG" || true
+    log_tail "$LOG"
     rm -f "$LOG" "$USB_IMG"
     exit 1
 }

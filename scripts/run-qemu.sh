@@ -16,7 +16,8 @@
 #   QEMU_EXTRA="..."           — extra qemu args (e.g. -s -S for gdb)
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+source "$(dirname "$0")/qemu-lib.sh"
+onyx_cd_root
 
 echo "=== OnyxOS QEMU Launcher ==="
 echo ""
@@ -31,6 +32,8 @@ if [ ! -f "$BUILD_DIR/onyx-kernel.elf" ]; then
 fi
 
 QEMU_MEM="${QEMU_MEM:-256M}"
+BASE=()
+qemu_base_args BASE
 
 case "$MODE" in
     dev|quick)
@@ -42,9 +45,7 @@ case "$MODE" in
         echo "    Kernel: $KERNEL"
         echo ""
         exec qemu-system-riscv64 \
-            -machine virt \
-            -m "$QEMU_MEM" \
-            -nographic \
+            "${BASE[@]}" \
             -bios default \
             -kernel "$KERNEL" \
             ${QEMU_EXTRA:-}
@@ -79,9 +80,7 @@ case "$MODE" in
         echo "    Disk:    $DISK_IMG"
         echo ""
         exec qemu-system-riscv64 \
-            -machine virt \
-            -m "$QEMU_MEM" \
-            -nographic \
+            "${BASE[@]}" \
             -bios "$BOOT_BIN" \
             -drive file="$DISK_IMG",format=raw,if=none,id=drive0 \
             -device virtio-blk-device,drive=drive0 \

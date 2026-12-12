@@ -15,10 +15,13 @@
 #   SMOKE_TOTAL  — total QEMU timeout in seconds (default 120)
 set -u
 
-cd "$(dirname "$0")/.."
+source "$(dirname "$0")/qemu-lib.sh"
+onyx_cd_root
 
-LOG="${LOG:-/tmp/opencode/ismoke.log}"
+LOG="${LOG:-$(new_serial_log onyx-ismoke)}"
 : > "$LOG"
+BASE=()
+qemu_base_args BASE
 {
   sleep 40            # boot to login
   printf 'root\n'
@@ -36,7 +39,7 @@ LOG="${LOG:-/tmp/opencode/ismoke.log}"
   printf 'exit\n'
   sleep 8
 } | timeout --signal=KILL ${SMOKE_TOTAL:-120} qemu-system-riscv64 \
-    -machine virt -m 256M -nographic \
+    "${BASE[@]}" \
     -bios .build/onyx-boot.bin \
     -drive file=${DISK:-.build/onyx-boot-disk.img},format=raw,if=none,id=drive0 \
     -device virtio-blk-device,drive=drive0 > "$LOG" 2>&1

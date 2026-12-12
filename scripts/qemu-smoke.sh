@@ -12,12 +12,13 @@
 #   SMOKE_TIMEOUT  — max seconds to wait for the shell prompt (default 60)
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+source "$(dirname "$0")/qemu-lib.sh"
+onyx_cd_root
 
 BOOT_BIN="${1:-.build/onyx-boot.bin}"
 DISK_IMG="${2:-.build/onyx-boot-disk.img}"
 SMOKE_TIMEOUT="${SMOKE_TIMEOUT:-60}"
-LOG="$(mktemp /tmp/onyx-smoke.XXXXXX.log)"
+LOG="$(new_serial_log onyx-smoke)"
 
 for f in "$BOOT_BIN" "$DISK_IMG"; do
     if [ ! -f "$f" ]; then
@@ -25,19 +26,16 @@ for f in "$BOOT_BIN" "$DISK_IMG"; do
         exit 1
     fi
 done
+qemu_require
 
-if ! command -v qemu-system-riscv64 >/dev/null 2>&1; then
-    echo "[-] qemu-system-riscv64 not installed"
-    exit 1
-fi
+BASE=()
+qemu_base_args BASE
 
 echo "[*] Booting full chain (headless, timeout ${SMOKE_TIMEOUT}s)..."
 set +e
 timeout --signal=KILL "$SMOKE_TIMEOUT" \
     qemu-system-riscv64 \
-        -machine virt \
-        -m 256M \
-        -nographic \
+        "${BASE[@]}" \
         -bios "$BOOT_BIN" \
         -drive file="$DISK_IMG",format=raw,if=none,id=drive0 \
         -device virtio-blk-device,drive=drive0 \
@@ -49,7 +47,7 @@ echo "[*] QEMU finished (timeout exit code is expected)"
 fail() {
     echo "[-] FAIL: $1"
     echo "--- last 40 lines of serial log ---"
-    tail -40 "$LOG" || true
+    log_tail "$LOG"
     rm -f "$LOG"
     exit 1
 }

@@ -44,7 +44,8 @@
 #   QEMU_EXTRA     — extra qemu args (e.g. "-s -S" for gdb)
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+source "$(dirname "$0")/qemu-lib.sh"
+onyx_cd_root
 
 KERNEL=""
 RUN_KBD=1
@@ -75,12 +76,11 @@ if [ ! -f "$KERNEL" ]; then
     exit 1
 fi
 
-if ! command -v qemu-system-riscv64 >/dev/null 2>&1; then
-    echo "[-] qemu-system-riscv64 not installed"
-    exit 1
-fi
+qemu_require
 
-LOG="$(mktemp /tmp/onyx-usb-smoke.XXXXXX.log)"
+LOG="$(new_serial_log onyx-usb-smoke)"
+BASE=()
+qemu_base_args BASE
 
 # Boot the kernel + xHCI + one USB device, headless, and capture serial.
 boot() { # $@ = usb device args (one -device each)
@@ -91,9 +91,7 @@ boot() { # $@ = usb device args (one -device each)
     # shellcheck disable=SC2086
     timeout --signal=KILL "$SMOKE_TIMEOUT" \
         qemu-system-riscv64 \
-            -machine virt \
-            -m 256M \
-            -nographic \
+            "${BASE[@]}" \
             -bios default \
             -kernel "$KERNEL" \
             -device qemu-xhci \
@@ -107,7 +105,7 @@ boot() { # $@ = usb device args (one -device each)
 fail() {
     echo "[-] FAIL: $1"
     echo "--- last 40 lines of serial log ---"
-    tail -40 "$LOG" || true
+    log_tail "$LOG"
     rm -f "$LOG"
     exit 1
 }

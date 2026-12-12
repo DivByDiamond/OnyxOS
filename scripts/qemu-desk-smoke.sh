@@ -25,10 +25,13 @@
 #   SMOKE_TOTAL  — total QEMU timeout in seconds (default 180)
 set -u
 
-cd "$(dirname "$0")/.."
+source "$(dirname "$0")/qemu-lib.sh"
+onyx_cd_root
 
-LOG="${LOG:-/tmp/opencode/dsmoke.log}"
+LOG="${LOG:-$(new_serial_log onyx-dsmoke)}"
 : > "$LOG"
+BASE=()
+qemu_base_args BASE
 {
   sleep 40            # boot to login
   printf 'root\n'
@@ -40,7 +43,7 @@ LOG="${LOG:-/tmp/opencode/dsmoke.log}"
   printf '\n'         # extra newline for the returning osh prompt
   sleep 5
 } | timeout --signal=KILL ${SMOKE_TOTAL:-180} qemu-system-riscv64 \
-    -machine virt -m 256M -nographic \
+    "${BASE[@]}" \
     -bios .build/onyx-boot.bin \
     -drive file=${DISK:-.build/onyx-boot-disk.img},format=raw,if=none,id=drive0 \
     -device virtio-blk-device,drive=drive0 \
@@ -50,7 +53,7 @@ check() {
     if ! grep -aq "$1" "$LOG"; then
         echo "[-] $2 FAIL"
         echo "--- tail of $LOG ---"
-        tail -30 "$LOG"
+        log_tail "$LOG" 30
         exit 1
     fi
     echo "[+] $2 OK"
@@ -63,7 +66,7 @@ check "DESK_EXIT 0" "clean desk exit"
 illegal=$(grep -ac "illegal instruction" "$LOG" || true)
 if [ "$illegal" -ne 0 ]; then
     echo "[-] illegal instructions: $illegal"
-    tail -30 "$LOG"
+    log_tail "$LOG" 30
     exit 1
 fi
 echo "[+] no illegal instructions"
